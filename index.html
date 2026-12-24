@@ -46,6 +46,22 @@ input[type=range]{width:100%;accent-color:#14532d;height:28px}
 .confirm.show{display:block}.confirm b{font-size:18px}
 .takeaway{background:#fff3c4;border-left:6px solid #f5b301;padding:14px 16px;border-radius:10px;font-family:Arial;line-height:1.5}
 a{color:#14532d;font-weight:bold}
+.copilot{margin-top:18px;background:#17251c;color:#fffdf6;border:2px solid #17251c;border-radius:18px;padding:22px;box-shadow:6px 6px 0 #f5b301;font-family:Arial}
+.copilot h2{font-family:Georgia,serif;margin:0;font-size:30px}
+.aihead{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.conf{background:#f5b301;color:#17251c;font-weight:700;padding:7px 12px;border-radius:99px;white-space:nowrap}
+.aisub{color:#d8e6d5;line-height:1.5;margin:8px 0 16px;max-width:820px}
+.aigrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:820px){.aigrid{grid-template-columns:1fr}}
+.aibox{background:#223528;border:1px solid #3c5a45;border-radius:14px;padding:16px;line-height:1.55;min-width:0}
+.aibox h3{margin:0 0 8px;color:#f5b301;font-size:15px;text-transform:uppercase;letter-spacing:.06em}
+.aibox p{margin:0}.aibox ul{margin:0;padding-left:18px}.aibox li{margin:6px 0}
+.aiask{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.aiask button{background:transparent;color:#fffdf6;border-color:#f5b301}
+.aiask button.on{background:#f5b301;color:#17251c}
+.aianswer{margin-top:14px;background:#fff3c4;color:#17251c;border-radius:12px;padding:15px 16px;line-height:1.55}
+.guardrail{color:#c9d8c6;font-size:13px;line-height:1.5;margin:14px 0 0}
+@media(max-width:620px){.copilot{padding:16px;box-shadow:4px 4px 0 #f5b301}.aiask button{flex:1 1 100%}}
 </style></head><body>
 <header><h1>LaneBoard</h1><p class="sub">Which truck should take this load, and what could delay it? Change dispatch time, load and priorities. Ranking, fair price and delay risk recompute instantly. Synthetic lanes, not live freight.</p></header>
 <main>
@@ -90,6 +106,18 @@ a{color:#14532d;font-weight:bold}
 <div class="confirm" id="confirm" role="status" aria-live="polite"></div>
 </section>
 </div>
+<section class="copilot" aria-label="AI dispatch copilot">
+<div class="aihead"><h2>AI dispatch copilot</h2><span class="conf" id="aiConf"></span></div>
+<p class="aisub">Prefilled on load. It reads the lane, dispatch time, load and your priorities, then explains the match and flags what could move price or delay. Updates live as you move any slider.</p>
+<div class="aigrid">
+<div class="aibox"><h3>Why this truck</h3><p id="aiWhy"></p></div>
+<div class="aibox"><h3>Risk and price drivers</h3><ul id="aiDrivers"></ul></div>
+<div class="aibox"><h3>Recommended action</h3><p id="aiAction"></p></div>
+</div>
+<div class="aiask" id="aiAsk" aria-label="Ask the copilot"></div>
+<div class="aianswer" id="aiAnswer" role="status" aria-live="polite"></div>
+<p class="guardrail"><b>Guardrail:</b> Demo copilot on synthetic data, no API key or live model call. It recommends, a human confirms. Always verify truck capacity, loading time and quote before a real booking.</p>
+</section>
 <p class="note">Built by Aryan Vani. <a href="https://aryanvani.ai.studio" target="_blank" rel="noopener">aryanvani.ai.studio</a></p>
 </main>
 <script>
@@ -111,7 +139,7 @@ const lanes=[
 {name:"RJ-45 Open 32ft",empty:13,ontime:93,rate:1.06,capacity:18}]}
 ];
 const defaults={lane:0,dispatch:9,weight:12,wEmpty:35,wOntime:40,wPrice:25};
-let cur=0,booked=false,ranked=[];
+let cur=0,booked=false,ranked=[],aiQ="why";
 const $=id=>document.getElementById(id);
 const money=n=>"Rs "+(Math.round(n/100)*100).toLocaleString("en-IN");
 function fmtHour(h){const suffix=h>=12?"PM":"AM";const hour=h%12||12;return hour+":00 "+suffix}
@@ -158,6 +186,7 @@ function render(){
  const saving=Math.max(0,second.quote-top.quote);
  $("takeaway").innerHTML=`<b>Takeaway:</b> Book <b>${top.name}</b> for ${fmtHour(r.hour)} dispatch. It scores ${top.score}/100, quotes ${money(top.quote)}${saving>200?`, about ${money(saving)} under the next match`:""}, with ${r.risk}% delay risk in ${r.peak.label}. ${r.risk>=45?"Move dispatch earlier if the delivery slot matters.":"Confirm loading time in writing before you release the truck."}`;
  $("trucks").innerHTML=ranked.map((t,i)=>`<div class="truck"><span style="flex:1"><b>${i+1}. ${t.name}</b>${t.fits?"":" · over capacity"}<br>${t.empty} km empty · ${t.ontime}% on time · ${t.capacity}t capacity<br>Quote ${money(t.quote)}<span class="bar"><i style="width:${t.score}%"></i></span></span><span class="tag ${i===0?"top":""}">${t.score} match</span></div>`).join("");
+ renderCopilot(r,top,second);
  $("bookBtn").disabled=booked;
  $("bookBtn").textContent=booked?"Top match booked":"Book top match";
  if(booked){
@@ -167,6 +196,40 @@ function render(){
    $("confirm").className="confirm";$("confirm").innerHTML="";
  }
 }
+function renderCopilot(r,top,second){
+ const margin=top.score-second.score;
+ const conf=Math.max(52,Math.min(94,68+margin*2-(r.risk>=45?10:0)+(top.fits?6:-18)));
+ $("aiConf").textContent="Confidence "+conf+"%";
+ const vsFair=Math.round((top.quote/r.fair-1)*100);
+ $("aiWhy").innerHTML=`<b>${top.name}</b> leads by ${margin} points. ${top.empty} km empty, ${top.ontime}% on time, ${top.capacity}t capacity for your ${r.weight}t load, quoted ${money(top.quote)} (${vsFair===0?"at":Math.abs(vsFair)+"% "+(vsFair<0?"under":"over")} fair price). Next best is ${second.name} at ${second.score}/100.`;
+ const drivers=[];
+ drivers.push(`Delay ${r.risk}%: lane base ${r.lane.baseRisk}% plus ${r.peak.label} (${r.peak.risk>=0?"+":""}${r.peak.risk} pts)${r.weight>r.lane.defaultWeight?", heavier than the usual "+r.lane.defaultWeight+"t load":""}.`);
+ drivers.push(`Price: fair ${money(r.fair)} on ${r.lane.distance} km. ${r.peak.label} moves price ${Math.round((r.peak.price-1)*100)>=0?"+":""}${Math.round((r.peak.price-1)*100)}%, load weight is the other lever.`);
+ drivers.push(top.fits?`Capacity fits with ${top.capacity-r.weight}t headroom. Main watch-out is ${top.empty>15?"empty distance":top.ontime<90?"on-time record":"confirming loading time"}.`:`Capacity does not fit. Do not book this truck for ${r.weight}t.`);
+ $("aiDrivers").innerHTML=drivers.map(d=>`<li>${d}</li>`).join("");
+ let action;
+ if(!top.fits)action=`Do not book yet. No ranked truck safely fits ${r.weight}t at the top, so split the load or source a larger vehicle.`;
+ else if(r.risk>=45)action=`Move dispatch earlier than ${fmtHour(r.hour)} if the slot matters, then book ${top.name}. Delay risk is the binding constraint, not price.`;
+ else if(margin<=3)action=`Book ${top.name}, but use ${second.name} (${money(second.quote)}) as a live price check first. The top two are close, so one call can save money.`;
+ else action=`Book ${top.name} now for ${fmtHour(r.hour)} dispatch and confirm loading time in writing. Waiting mainly risks losing the closest fitting truck.`;
+ $("aiAction").textContent=action;
+ const qs=[["why","Why this truck?"],["earlier","What if I dispatch earlier?"],["cheapest","Cheapest safe option?"]];
+ $("aiAsk").innerHTML=qs.map(q=>`<button type="button" class="${aiQ===q[0]?"on":""}" onclick="askCopilot('${q[0]}')">${q[1]}</button>`).join("");
+ let ans;
+ if(aiQ==="earlier"){
+   const early=peakFactor(6);
+   const earlyFair=r.lane.basePrice*(0.55+0.45*(r.weight/r.lane.defaultWeight))*early.price;
+   const earlyRisk=Math.max(4,Math.min(88,Math.round(r.lane.baseRisk+early.risk+Math.max(0,r.weight-r.lane.defaultWeight)*1.2)));
+   ans=`<b>Copilot:</b> A 6:00 AM dispatch puts fair price near ${money(earlyFair)} and delay risk near ${earlyRisk}%, versus ${money(r.fair)} and ${r.risk}% at ${fmtHour(r.hour)}. ${earlyRisk<r.risk?"Earlier is safer on this lane.":"Earlier does not help much here, keep your slot."}`;
+ }else if(aiQ==="cheapest"){
+   const safe=ranked.filter(t=>t.fits).slice().sort((a,b)=>a.quote-b.quote)[0];
+   ans=safe?`<b>Copilot:</b> Cheapest safe option is <b>${safe.name}</b> at ${money(safe.quote)}, score ${safe.score}/100, ${safe.empty} km empty, ${safe.ontime}% on time. ${safe.name===top.name?"It is already the top match.":"You save "+money(top.quote-safe.quote)+" versus the top match, trading match quality for price."}`:`<b>Copilot:</b> No listed truck safely fits ${r.weight}t. Split the load or source a larger vehicle.`;
+ }else{
+   ans=`<b>Copilot:</b> ${top.name} wins because your priorities (${Math.round(r.shares.empty*100)}% empty distance, ${Math.round(r.shares.ontime*100)}% on-time, ${Math.round(r.shares.price*100)}% price) reward its ${top.empty} km empty run and ${top.ontime}% on-time record at ${money(top.quote)}. Change the priority sliders and I will re-rank and re-explain.`;
+ }
+ $("aiAnswer").innerHTML=ans;
+}
+function askCopilot(q){aiQ=q;render()}
 function changed(){booked=false;render()}
 function selectLane(i){cur=i;$("weight").value=lanes[i].defaultWeight;booked=false;render()}
 ["dispatch","weight","wEmpty","wOntime","wPrice"].forEach(id=>$(id).addEventListener("input",changed));
