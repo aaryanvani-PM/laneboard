@@ -1,14 +1,168 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LaneBoard - freight matching prototype</title><style>
-*{box-sizing:border-box}body{margin:0;font-family:Georgia,serif;background:#f4efe3;color:#17251c}header{background:#14532d;color:#fff;padding:28px 5vw;border-bottom:8px solid #f5b301}h1{font-size:clamp(38px,7vw,76px);margin:0;letter-spacing:-2px}.sub{font-family:Arial,sans-serif;max-width:760px;line-height:1.5}main{padding:24px 5vw;max-width:1180px;margin:auto}.presets{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}button{font:700 15px Arial;padding:12px 16px;border:2px solid #14532d;border-radius:999px;background:#fff;cursor:pointer}button.on{background:#f5b301}.grid{display:grid;grid-template-columns:1.2fr .8fr;gap:18px}@media(max-width:760px){.grid{grid-template-columns:1fr}}.card{background:#fffdf6;border:2px solid #17251c;border-radius:18px;padding:20px;box-shadow:6px 6px 0 #14532d}.route{font-size:30px;font-weight:bold}.road{height:14px;background:repeating-linear-gradient(90deg,#17251c 0 34px,#f5b301 34px 52px);border-radius:99px;margin:20px 0}.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.kpi{background:#e9f2e4;padding:14px;border-radius:12px;font-family:Arial}.kpi b{display:block;font-size:26px}.truck{display:flex;justify-content:space-between;gap:10px;padding:13px 0;border-bottom:1px dashed #999;font-family:Arial}.tag{background:#14532d;color:white;padding:3px 8px;border-radius:99px;font-size:12px}.note{font-family:Arial;color:#555;line-height:1.5}a{color:#14532d;font-weight:bold}
-</style></head><body><header><h1>LaneBoard</h1><p class="sub">Which truck should take this load, and what could delay it? A freight matching prototype with synthetic lanes. Pick a lane, see the best matches first.</p></header>
-<main><div class="presets" id="p"></div><div class="grid"><section class="card"><div class="route" id="route"></div><div class="road"></div><div class="kpis"><div class="kpi">Load<b id="load"></b></div><div class="kpi">Fair price<b id="price"></b></div><div class="kpi">Delay risk<b id="risk"></b></div></div><p class="note" id="why"></p></section><section class="card"><h2>Best truck matches</h2><div id="trucks"></div><p class="note">Score blends empty distance, vehicle fit, past on-time rate and price. Synthetic data, not live freight.</p></section></div>
-<p class="note">Built by Aryan Vani. <a href="https://aryanvani.ai.studio" target="_blank" rel="noopener">aryanvani.ai.studio</a></p></main>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LaneBoard - freight matching prototype</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,serif;background:#f4efe3;color:#17251c}
+header{background:#14532d;color:#fff;padding:28px 5vw;border-bottom:8px solid #f5b301}
+h1{font-size:clamp(38px,7vw,76px);margin:0;letter-spacing:-2px}
+.sub{font-family:Arial,sans-serif;max-width:780px;line-height:1.5}
+main{padding:24px 5vw;max-width:1180px;margin:auto}
+.presets{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+button{font:700 15px Arial;padding:12px 16px;border:2px solid #14532d;border-radius:999px;background:#fff;cursor:pointer;color:#17251c}
+button.on{background:#f5b301}button:disabled{opacity:.55;cursor:default}
+.grid{display:grid;grid-template-columns:1.15fr .85fr;gap:18px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}.kpis{grid-template-columns:1fr!important}}
+.card{background:#fffdf6;border:2px solid #17251c;border-radius:18px;padding:20px;box-shadow:6px 6px 0 #14532d}
+.route{font-size:30px;font-weight:bold}.road{height:14px;background:repeating-linear-gradient(90deg,#17251c 0 34px,#f5b301 34px 52px);border-radius:99px;margin:20px 0}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.kpi{background:#e9f2e4;padding:14px;border-radius:12px;font-family:Arial}.kpi b{display:block;font-size:26px;margin-top:4px}
+.controls{font-family:Arial;display:grid;gap:16px;margin-top:20px}
+.control label{display:flex;justify-content:space-between;gap:12px;font-weight:700;margin-bottom:6px}
+.control small{color:#555;line-height:1.4}
+input[type=range]{width:100%;accent-color:#14532d;height:28px}
+.weights{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:620px){.weights{grid-template-columns:1fr}}
+.truck{display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px dashed #999;font-family:Arial}
+.truck:first-of-type{border-top:1px dashed #999}
+.tag{background:#14532d;color:#fff;padding:4px 9px;border-radius:99px;font-size:12px;white-space:nowrap;height:fit-content}
+.tag.top{background:#f5b301;color:#17251c}
+.bar{height:8px;background:#e5e0cf;border-radius:99px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:#14532d;border-radius:99px}
+.note{font-family:Arial;color:#555;line-height:1.5}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.primary{background:#14532d;color:#fff}.primary:hover{background:#0d3d20}
+.confirm{display:none;margin-top:16px;background:#e9f2e4;border:2px solid #14532d;border-radius:14px;padding:16px;font-family:Arial;line-height:1.5}
+.confirm.show{display:block}.confirm b{font-size:18px}
+.takeaway{background:#fff3c4;border-left:6px solid #f5b301;padding:14px 16px;border-radius:10px;font-family:Arial;line-height:1.5}
+a{color:#14532d;font-weight:bold}
+</style></head><body>
+<header><h1>LaneBoard</h1><p class="sub">Which truck should take this load, and what could delay it? Change dispatch time, load and priorities. Ranking, fair price and delay risk recompute instantly. Synthetic lanes, not live freight.</p></header>
+<main>
+<div class="presets" id="p" aria-label="Choose a lane"></div>
+<div class="grid">
+<section class="card">
+<div class="route" id="route"></div><div class="road"></div>
+<div class="kpis">
+<div class="kpi">Load<b id="loadOut"></b></div>
+<div class="kpi">Fair price<b id="priceOut"></b></div>
+<div class="kpi">Delay risk<b id="riskOut"></b></div>
+</div>
+<p class="takeaway" id="takeaway"></p>
+<div class="controls">
+<div class="control">
+<label for="dispatch">Dispatch time <span id="dispatchOut"></span></label>
+<input id="dispatch" type="range" min="4" max="22" step="1" value="9">
+<small>Peak hours raise price and delay risk. Early dispatch protects the delivery slot.</small>
+</div>
+<div class="control">
+<label for="weight">Load weight <span id="weightOut"></span></label>
+<input id="weight" type="range" min="4" max="24" step="1" value="12">
+<small>Heavier loads cost more and narrow the trucks that can carry them safely.</small>
+</div>
+<div>
+<p class="note" style="margin:0 0 10px"><b>What matters most?</b> Move the sliders. Scores use the share of total weight.</p>
+<div class="weights">
+<div class="control"><label for="wEmpty">Empty distance <span id="wEmptyOut"></span></label><input id="wEmpty" type="range" min="0" max="100" step="5" value="35"></div>
+<div class="control"><label for="wOntime">On-time record <span id="wOntimeOut"></span></label><input id="wOntime" type="range" min="0" max="100" step="5" value="40"></div>
+<div class="control"><label for="wPrice">Price <span id="wPriceOut"></span></label><input id="wPrice" type="range" min="0" max="100" step="5" value="25"></div>
+</div></div>
+</div>
+</section>
+<section class="card">
+<h2 style="margin-top:0">Best truck matches</h2>
+<div id="trucks"></div>
+<p class="note">Score blends empty distance, on-time record and quoted price using your priority weights. Trucks under load capacity are marked and heavily penalised.</p>
+<div class="actions">
+<button class="primary" id="bookBtn" type="button">Book top match</button>
+<button id="resetBtn" type="button">Reset</button>
+</div>
+<div class="confirm" id="confirm" role="status" aria-live="polite"></div>
+</section>
+</div>
+<p class="note">Built by Aryan Vani. <a href="https://aryanvani.ai.studio" target="_blank" rel="noopener">aryanvani.ai.studio</a></p>
+</main>
 <script>
 const lanes=[
-{name:"Bengaluru to Chennai",load:"12t FMCG",price:"Rs 38,500",risk:"Low 18%",why:"Dry weather and many returning trucks keep price close to the lane average. Book the top match before evening demand rises.",trucks:[["KA-05 Open 32ft","6 km empty · 94% on time","96"],["TN-22 Container","18 km empty · 91% on time","92"],["KA-51 Trailer","24 km empty · 89% on time","88"]]},
-{name:"Mumbai to Pune",load:"8t auto parts",price:"Rs 21,200",risk:"Medium 34%",why:"Ghat traffic is the main risk. A morning dispatch protects the delivery slot more than a small price saving.",trucks:[["MH-12 Container","4 km empty · 93% on time","95"],["MH-14 Open 24ft","11 km empty · 90% on time","90"],["MH-43 Trailer","19 km empty · 87% on time","86"]]},
-{name:"Delhi to Jaipur",load:"16t cement bags",price:"Rs 44,800",risk:"Low 22%",why:"Supply is deep on this lane. Use the second match as a price check, then confirm loading time in writing.",trucks:[["RJ-14 Trailer","9 km empty · 92% on time","94"],["HR-55 Open 32ft","15 km empty · 90% on time","91"],["DL-01 Container","21 km empty · 88% on time","87"]]}];
-let cur=0;const p=document.getElementById('p');
-function render(){p.innerHTML=lanes.map((l,i)=>`<button class="${i==cur?'on':''}" onclick="cur=${i};render()">${l.name}</button>`).join('');let l=lanes[cur];route.textContent=l.name;load.textContent=l.load;price.textContent=l.price;risk.textContent=l.risk;why.textContent=l.why;trucks.innerHTML=l.trucks.map(t=>`<div class="truck"><span><b>${t[0]}</b><br>${t[1]}</span><span class="tag">${t[2]} match</span></div>`).join('')}
+{name:"Bengaluru to Chennai",cargo:"FMCG",defaultWeight:12,basePrice:38500,baseRisk:18,distance:346,trucks:[
+{name:"KA-05 Open 32ft",empty:6,ontime:94,rate:0.98,capacity:16},
+{name:"TN-22 Container",empty:18,ontime:91,rate:0.94,capacity:14},
+{name:"KA-51 Trailer",empty:24,ontime:89,rate:1.03,capacity:24},
+{name:"TN-09 Open 24ft",empty:10,ontime:90,rate:0.90,capacity:10}]},
+{name:"Mumbai to Pune",cargo:"auto parts",defaultWeight:8,basePrice:21200,baseRisk:34,distance:150,trucks:[
+{name:"MH-12 Container",empty:4,ontime:93,rate:1.00,capacity:12},
+{name:"MH-14 Open 24ft",empty:11,ontime:90,rate:0.93,capacity:10},
+{name:"MH-43 Trailer",empty:19,ontime:87,rate:1.05,capacity:22},
+{name:"MH-04 Container",empty:8,ontime:95,rate:1.08,capacity:14}]},
+{name:"Delhi to Jaipur",cargo:"cement bags",defaultWeight:16,basePrice:44800,baseRisk:22,distance:280,trucks:[
+{name:"RJ-14 Trailer",empty:9,ontime:92,rate:0.97,capacity:24},
+{name:"HR-55 Open 32ft",empty:15,ontime:90,rate:0.94,capacity:16},
+{name:"DL-01 Container",empty:21,ontime:88,rate:1.02,capacity:14},
+{name:"RJ-45 Open 32ft",empty:13,ontime:93,rate:1.06,capacity:18}]}
+];
+const defaults={lane:0,dispatch:9,weight:12,wEmpty:35,wOntime:40,wPrice:25};
+let cur=0,booked=false,ranked=[];
+const $=id=>document.getElementById(id);
+const money=n=>"Rs "+(Math.round(n/100)*100).toLocaleString("en-IN");
+function fmtHour(h){const suffix=h>=12?"PM":"AM";const hour=h%12||12;return hour+":00 "+suffix}
+function peakFactor(h){
+ if(h>=17&&h<=20)return{price:1.14,risk:16,label:"evening peak"};
+ if(h>=8&&h<=11)return{price:1.06,risk:7,label:"morning demand"};
+ if(h<=6)return{price:0.96,risk:-5,label:"early dispatch"};
+ if(h>=21)return{price:1.03,risk:5,label:"late dispatch"};
+ return{price:1.00,risk:0,label:"off-peak dispatch"};
+}
+function compute(){
+ const lane=lanes[cur],hour=+$("dispatch").value,weight=+$("weight").value;
+ let weights={empty:+$("wEmpty").value,ontime:+$("wOntime").value,price:+$("wPrice").value};
+ let total=weights.empty+weights.ontime+weights.price;
+ if(total===0){weights={empty:1,ontime:1,price:1};total=3}
+ const shares={empty:weights.empty/total,ontime:weights.ontime/total,price:weights.price/total};
+ const peak=peakFactor(hour);
+ const weightFactor=0.55+0.45*(weight/lane.defaultWeight);
+ const fair=lane.basePrice*weightFactor*peak.price;
+ const risk=Math.max(4,Math.min(88,Math.round(lane.baseRisk+peak.risk+Math.max(0,weight-lane.defaultWeight)*1.2)));
+ ranked=lane.trucks.map(t=>{
+   const quote=fair*t.rate;
+   const emptyScore=Math.max(0,100-t.empty*2.4);
+   const priceScore=Math.max(0,Math.min(100,100-(t.rate-0.90)*260));
+   let score=emptyScore*shares.empty+t.ontime*shares.ontime+priceScore*shares.price;
+   const fits=weight<=t.capacity;
+   if(!fits)score=Math.min(score-28,40);
+   return{...t,quote,score:Math.max(1,Math.round(score)),fits,emptyScore:Math.round(emptyScore),priceScore:Math.round(priceScore)};
+ }).sort((a,b)=>b.score-a.score);
+ return{lane,hour,weight,shares,fair,risk,peak};
+}
+function render(){
+ const r=compute(),top=ranked[0],second=ranked[1];
+ $("p").innerHTML=lanes.map((l,i)=>`<button type="button" class="${i===cur?"on":""}" onclick="selectLane(${i})">${l.name}</button>`).join("");
+ $("route").textContent=r.lane.name+" · "+r.lane.distance+" km";
+ $("loadOut").textContent=r.weight+"t "+r.lane.cargo;
+ $("priceOut").textContent=money(r.fair);
+ $("riskOut").textContent=(r.risk<25?"Low ":r.risk<45?"Medium ":"High ")+r.risk+"%";
+ $("dispatchOut").textContent=fmtHour(r.hour);
+ $("weightOut").textContent=r.weight+" tonnes";
+ $("wEmptyOut").textContent=Math.round(r.shares.empty*100)+"%";
+ $("wOntimeOut").textContent=Math.round(r.shares.ontime*100)+"%";
+ $("wPriceOut").textContent=Math.round(r.shares.price*100)+"%";
+ const saving=Math.max(0,second.quote-top.quote);
+ $("takeaway").innerHTML=`<b>Takeaway:</b> Book <b>${top.name}</b> for ${fmtHour(r.hour)} dispatch. It scores ${top.score}/100, quotes ${money(top.quote)}${saving>200?`, about ${money(saving)} under the next match`:""}, with ${r.risk}% delay risk in ${r.peak.label}. ${r.risk>=45?"Move dispatch earlier if the delivery slot matters.":"Confirm loading time in writing before you release the truck."}`;
+ $("trucks").innerHTML=ranked.map((t,i)=>`<div class="truck"><span style="flex:1"><b>${i+1}. ${t.name}</b>${t.fits?"":" · over capacity"}<br>${t.empty} km empty · ${t.ontime}% on time · ${t.capacity}t capacity<br>Quote ${money(t.quote)}<span class="bar"><i style="width:${t.score}%"></i></span></span><span class="tag ${i===0?"top":""}">${t.score} match</span></div>`).join("");
+ $("bookBtn").disabled=booked;
+ $("bookBtn").textContent=booked?"Top match booked":"Book top match";
+ if(booked){
+   $("confirm").className="confirm show";
+   $("confirm").innerHTML=`<b>Booked: ${top.name}</b><br>${r.lane.name}, ${r.weight}t ${r.lane.cargo}, dispatch ${fmtHour(r.hour)}.<br>Agreed quote ${money(top.quote)}. Delay risk ${r.risk}%. Synthetic confirmation, no real truck was booked.`;
+ }else{
+   $("confirm").className="confirm";$("confirm").innerHTML="";
+ }
+}
+function changed(){booked=false;render()}
+function selectLane(i){cur=i;$("weight").value=lanes[i].defaultWeight;booked=false;render()}
+["dispatch","weight","wEmpty","wOntime","wPrice"].forEach(id=>$(id).addEventListener("input",changed));
+$("bookBtn").addEventListener("click",()=>{booked=true;render()});
+$("resetBtn").addEventListener("click",()=>{
+ cur=defaults.lane;$("dispatch").value=defaults.dispatch;$("weight").value=defaults.weight;
+ $("wEmpty").value=defaults.wEmpty;$("wOntime").value=defaults.wOntime;$("wPrice").value=defaults.wPrice;
+ booked=false;render();
+});
 render();
 </script></body></html>
